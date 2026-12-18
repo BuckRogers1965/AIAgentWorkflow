@@ -1,4 +1,6 @@
 
+> **For AI agents:** before authoring or modifying any agent in this project, read the skills in [`skills/`](skills/README.md) — they contain the authoring discipline, test-runner schema, secret-handling rules, and completion criteria. Start with `skills/README.md`.
+
 # Dynamic Agent Workflow: A Generative Development Platform
 
 This project is a complete, high-performance ecosystem for creating, managing, and executing automated workflows. It is built on a simple yet profound architectural principle: **complexity should be emergent, not designed.**

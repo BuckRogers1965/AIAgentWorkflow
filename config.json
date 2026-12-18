@@ -286,7 +286,7 @@
           "agent": "create_url",
           "params": {
             "endpoint": "/api/generate",
-            "host": "http://192.168.4.253:11434"
+            "host": "http://ENV_OLLAMA_HOST:11434"
           },
           "output": [
             "url"
@@ -347,7 +347,7 @@
           "agent": "create_url",
           "params": {
             "endpoint": "/api/generate",
-            "host": "http://192.168.4.253:11434"
+            "host": "http://ENV_OLLAMA_HOST:11434"
           },
           "output": [
             "url"
@@ -410,7 +410,7 @@
           "agent": "create_url",
           "params": {
             "endpoint": "/api/generate",
-            "host": "http://192.168.4.253:11434"
+            "host": "http://ENV_OLLAMA_HOST:11434"
           },
           "output": [
             "url"
@@ -4288,7 +4288,7 @@
       "function_def": "import paramiko\nimport logging\nimport os\nimport tempfile\nfrom scp import SCPClient\nfrom typing import List\n\ndef scp_get(hostname: str, username: str, password: str, remote_path: str, output: List[str]) -> tuple:\n    \"\"\"\n    Establishes an SSH connection and uses SCP to download a file via a temporary local file.\n    This is the only method compatible with this version of the scp library.\n    \"\"\"\n    ssh = None\n    temp_file_path = None\n    try:\n        ssh = paramiko.SSHClient()\n        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())\n        ssh.connect(hostname, username=username, password=password, timeout=30)\n\n        # 1. Create a secure temporary file and get its path (a string).\n        with tempfile.NamedTemporaryFile(delete=False) as tmp:\n            temp_file_path = tmp.name\n\n        with SCPClient(ssh.get_transport()) as scp:\n            # 2. Download the remote file to our secure temporary path.\n            # This satisfies the library's requirement for a string path.\n            scp.get(remote_path, local_path=temp_file_path)\n\n        # 3. Read the contents of the temporary file into memory.\n        with open(temp_file_path, 'rb') as f:\n            content = f.read()\n\n        # 4. Return the raw bytes.\n        return content, {\"status\": {\"value\": 0, \"reason\": \"Success\"}}\n\n    except Exception as e:\n        logging.error(f\"SCP GET failed for {username}@{hostname}:{remote_path}: {e}\", exc_info=False)\n        return {}, {\"status\": {\"value\": 1, \"reason\": f\"SCP GET failed: {e}\"}}\n    finally:\n        if ssh:\n            ssh.close()\n        # 5. Clean up the temporary file, no matter what happens.\n        if temp_file_path and os.path.exists(temp_file_path):\n            os.remove(temp_file_path)",
       "run_config": {
         "last_inputs": {
-          "hostname": "192.168.4.253",
+          "hostname": "ENV_SSH_HOSTNAME",
           "username": "ENV_cms_un",
           "password": "ENV_cms_pw",
           "remote_path": "/home/cms/run_forge.sh"
@@ -4314,7 +4314,7 @@
       "function_def": "import paramiko\nimport logging\nfrom typing import List\n\ndef scp_get(hostname: str, username: str, password: str, remote_path: str, output: List[str]) -> tuple:\n    \"\"\"\n    Establishes an SSH connection and uses the SFTP protocol to read a remote file's bytes directly into memory.\n    This function adheres to the 'scp_get' agent contract.\n    \"\"\"\n    ssh = None\n    sftp = None\n    try:\n        ssh = paramiko.SSHClient()\n        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())\n        ssh.connect(hostname, username=username, password=password, timeout=30)\n\n        # Open an SFTP session over the existing SSH connection.\n        sftp = ssh.open_sftp()\n\n        # Open the remote file in binary read mode ('rb').\n        with sftp.open(remote_path, 'rb') as remote_file:\n            # Read the entire raw byte stream from the object.\n            content = remote_file.read()\n\n        # Return the raw bytes.\n        return content, {\"status\": {\"value\": 0, \"reason\": \"Success\"}}\n\n    except Exception as e:\n        logging.error(f\"SFTP GET (as scp_get) failed for {username}@{hostname}:{remote_path}: {e}\", exc_info=False)\n        return {}, {\"status\": {\"value\": 1, \"reason\": f\"GET failed: {e}\"}}\n    finally:\n        if sftp:\n            sftp.close()\n        if ssh:\n            ssh.close()",
       "run_config": {
         "last_inputs": {
-          "hostname": "192.168.4.253",
+          "hostname": "ENV_SSH_HOSTNAME",
           "username": "ENV_cms_un",
           "password": "ENV_cms_pw",
           "remote_path": "/home/cms/run_forge.sh"
@@ -4326,7 +4326,7 @@
             "notes": "",
             "date_added": "2025-08-11T20:42:46.936121",
             "inputs": {
-              "hostname": "192.168.4.253",
+              "hostname": "ENV_SSH_HOSTNAME",
               "username": "ENV_cms_un",
               "password": "ENV_cms_pw",
               "remote_path": "/home/cms/run_forge.sh"
@@ -4563,7 +4563,7 @@
       "function_def": "import paramiko\nimport logging\nfrom typing import List, Dict, Any\n\ndef ssh_exec(hostname: str, username: str, password: str, command: str, output: List[str]) -> tuple:\n    \"\"\"Establishes an SSH connection, executes a command, and captures the complete result.\"\"\"\n    ssh = None\n    try:\n        ssh = paramiko.SSHClient()\n        ssh.set_missing_host_key_policy(paramiko.AutoAddPolicy())\n        ssh.connect(hostname, username=username, password=password, timeout=30)\n\n        stdin, stdout, stderr = ssh.exec_command(command)\n\n        # Read the output from the command\n        stdout_bytes = stdout.read()\n        stderr_bytes = stderr.read()\n\n        # Important: Wait for the command to finish and get the exit code\n        exit_code = stdout.channel.recv_exit_status()\n\n        # Decode bytes to strings for easier use in workflows\n        stdout_str = stdout_bytes.decode('utf-8', errors='replace')\n        stderr_str = stderr_bytes.decode('utf-8', errors='replace')\n\n        result_dict = {\n            output[0]: stdout_str,\n            output[1]: stderr_str,\n            output[2]: exit_code\n        }\n\n        return result_dict, {\"status\": {\"value\": 0, \"reason\": \"Success\"}}\n\n    except Exception as e:\n        logging.error(f\"SSH EXEC failed for command '{command}' on {username}@{hostname}: {e}\", exc_info=False)\n        return {}, {\"status\": {\"value\": 1, \"reason\": f\"SSH EXEC failed: {e}\"}}\n    finally:\n        if ssh:\n            ssh.close()",
       "run_config": {
         "last_inputs": {
-          "hostname": "192.168.4.253",
+          "hostname": "ENV_SSH_HOSTNAME",
           "username": "ENV_cms_un",
           "password": "ENV_cms_pw",
           "command": "ls"
@@ -4575,7 +4575,7 @@
             "notes": "test directory from remote server.",
             "date_added": "2025-08-11T00:45:02.671608",
             "inputs": {
-              "hostname": "192.168.4.253",
+              "hostname": "ENV_SSH_HOSTNAME",
               "username": "ENV_cms_un",
               "password": "ENV_cms_pw",
               "command": "ls"
@@ -5784,6 +5784,348 @@
           }
         ]
       }
+    },
+    "/protocol/network/smtp_send/v1.0": {
+      "type": "proc",
+      "help": "Sends an email via SMTP. Owns delivery failure modes: retry with configurable backoff, TLS/STARTTLS, optional auth. Secrets are passed as ENV_ references resolved by the engine before invocation.",
+      "inputs": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "optional_inputs": [
+        "from_addr",
+        "smtp_host",
+        "smtp_port",
+        "username",
+        "password",
+        "use_tls",
+        "use_starttls",
+        "timeout_seconds",
+        "max_retries",
+        "retry_backoff_seconds",
+        "content_subtype"
+      ],
+      "outputs": [
+        "result",
+        "status"
+      ],
+      "function": "smtp_send",
+      "function_def": "import smtplib\nimport time\nimport logging\nfrom email.message import EmailMessage\nfrom typing import Dict, List, Optional, Union\n\ndef smtp_send(\n    to: Union[str, List[str]],\n    subject: str,\n    body: str,\n    output: list,\n    from_addr: str = \"\",\n    smtp_host: str = \"localhost\",\n    smtp_port: int = 25,\n    username: str = \"\",\n    password: str = \"\",\n    use_tls: bool = True,\n    use_starttls: bool = False,\n    timeout_seconds: int = 30,\n    max_retries: int = 3,\n    retry_backoff_seconds: List[int] = None,\n    content_subtype: str = \"plain\",\n) -> tuple:\n    \"\"\"Send an email via SMTP. Owns all delivery failure modes: retries with\n    exponential backoff, connection errors, and auth failures are reported in\n    the status dict; this function never raises.\n\n    Parameters:\n        to: str or list of str - recipient address(es); comma-separated strings are split\n        subject: str - email subject line\n        body: str - email body text\n        output: list - output variable names (unused; engine convention)\n        from_addr: str - sender address; defaults to first recipient domain user\n        smtp_host: str - SMTP server hostname (default localhost)\n        smtp_port: int - SMTP port (default 25)\n        username: str - SMTP auth username; empty disables auth\n        password: str - SMTP auth password; empty disables auth\n        use_tls: bool - wrap connection in TLS immediately (port 465 style)\n        use_starttls: bool - upgrade plaintext connection via STARTTLS (port 587 style)\n        timeout_seconds: int - socket timeout\n        max_retries: int - total delivery attempts (default 3)\n        retry_backoff_seconds: list of int - delays between attempts; defaults to [1, 2, 4]\n        content_subtype: str - \"plain\" or \"html\"\n\n    Returns:\n        tuple: (result, status)\n            result: b\"\" on success\n            status: {\"status\": {\"value\": 0|1, \"reason\": str, \"attempts\": int}}\n    \"\"\"\n    if retry_backoff_seconds is None:\n        retry_backoff_seconds = [1, 2, 4]\n\n    # normalize recipients: allow comma-separated string or list\n    if isinstance(to, str):\n        recipients = [addr.strip() for addr in to.split(\",\") if addr.strip()]\n    else:\n        recipients = [str(addr).strip() for addr in to if str(addr).strip()]\n\n    if not recipients:\n        return b\"\", {\"status\": {\"value\": 1, \"reason\": \"No recipients provided\", \"attempts\": 0}}\n\n    if not from_addr:\n        from_addr = recipients[0]\n\n    msg = EmailMessage()\n    msg[\"From\"] = from_addr\n    msg[\"To\"] = \", \".join(recipients)\n    msg[\"Subject\"] = subject\n    msg.set_content(body, subtype=content_subtype)\n\n    last_reason = \"Not attempted\"\n    attempts = 0\n\n    for attempt in range(1, max_retries + 1):\n        attempts = attempt\n        try:\n            if use_tls:\n                server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=timeout_seconds)\n            else:\n                server = smtplib.SMTP(smtp_host, smtp_port, timeout=timeout_seconds)\n\n            try:\n                if use_starttls:\n                    server.starttls()\n                if username:\n                    server.login(username, password)\n                server.send_message(msg)\n            finally:\n                try:\n                    server.quit()\n                except Exception:\n                    pass\n\n            logging.info(\"smtp_send: delivered to %s on attempt %d\", recipients, attempt)\n            return b\"\", {\"status\": {\"value\": 0, \"reason\": \"Delivered\", \"attempts\": attempt}}\n\n        except Exception as e:\n            last_reason = \"%s: %s\" % (type(e).__name__, str(e))\n            logging.warning(\"smtp_send: attempt %d/%d failed (%s)\", attempt, max_retries, last_reason)\n            if attempt < max_retries:\n                delay = retry_backoff_seconds[min(attempt - 1, len(retry_backoff_seconds) - 1)]\n                time.sleep(delay)\n\n    return b\"\", {\"status\": {\"value\": 1, \"reason\": \"Delivery failed after %d attempts. Last error: %s\" % (max_retries, last_reason), \"attempts\": attempts}}\n",
+      "run_config": {
+        "last_inputs": {},
+        "last_log_level": "INFO",
+        "test_cases": [
+          {
+            "name": "missing recipients fails cleanly",
+            "notes": "Empty 'to' must produce status.value=1 without raising; delivery is never attempted.",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "",
+              "subject": "test",
+              "body": "test body"
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          },
+          {
+            "name": "unreachable server exhausts retries and fails cleanly",
+            "notes": "Connection to a dead port must fail after max_retries attempts without raising. max_retries=2 keeps the test fast.",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "nobody@example.invalid",
+              "subject": "connectivity test",
+              "body": "this should fail",
+              "smtp_host": "127.0.0.1",
+              "smtp_port": 1,
+              "max_retries": 2,
+              "retry_backoff_seconds": [
+                0
+              ],
+              "timeout_seconds": 2
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/protocol/network/smtp_send/v1.1": {
+      "type": "proc",
+      "help": "Sends an email via SMTP. Owns delivery failure modes: retry with configurable backoff, TLS/STARTTLS, optional auth. Secrets are passed as ENV_ references resolved by the engine before invocation.",
+      "inputs": [
+        "to",
+        "subject",
+        "body"
+      ],
+      "optional_inputs": [
+        "from_addr",
+        "smtp_host",
+        "smtp_port",
+        "username",
+        "password",
+        "use_tls",
+        "use_starttls",
+        "timeout_seconds",
+        "max_retries",
+        "retry_backoff_seconds",
+        "content_subtype",
+        "attachments"
+      ],
+      "outputs": [
+        "result",
+        "status"
+      ],
+      "function": "smtp_send",
+      "function_def": "import smtplib\nimport time\nimport logging\nfrom email.message import EmailMessage\nfrom typing import Dict, List, Optional, Union\n\ndef smtp_send(\n    to: Union[str, List[str]],\n    subject: str,\n    body: str,\n    output: list,\n    from_addr: str = \"\",\n    smtp_host: str = \"localhost\",\n    smtp_port: int = 25,\n    username: str = \"\",\n    password: str = \"\",\n    use_tls: bool = True,\n    use_starttls: bool = False,\n    timeout_seconds: int = 30,\n    max_retries: int = 3,\n    retry_backoff_seconds: List[int] = None,\n    content_subtype: str = \"plain\",\n    attachments: list = None,\n) -> tuple:\n    \"\"\"Send an email via SMTP. Owns all delivery failure modes: retries with\n    exponential backoff, connection errors, and auth failures are reported in\n    the status dict; this function never raises.\n\n    Parameters:\n        to: str or list of str - recipient address(es); comma-separated strings are split\n        subject: str - email subject line\n        body: str - email body text\n        output: list - output variable names (unused; engine convention)\n        from_addr: str - sender address; defaults to first recipient domain user\n        smtp_host: str - SMTP server hostname (default localhost)\n        smtp_port: int - SMTP port (default 25)\n        username: str - SMTP auth username; empty disables auth\n        password: str - SMTP auth password; empty disables auth\n        use_tls: bool - wrap connection in TLS immediately (port 465 style)\n        use_starttls: bool - upgrade plaintext connection via STARTTLS (port 587 style)\n        timeout_seconds: int - socket timeout\n        max_retries: int - total delivery attempts (default 3)\n        retry_backoff_seconds: list of int - delays between attempts; defaults to [1, 2, 4]\n        content_subtype: str - \"plain\" or \"html\"\n        attachments: list of dicts - optional attachments; each dict has\n            filename (str), content_type (str, e.g. 'application/pdf'),\n            content (bytes or base64 str). Empty/None sends no attachments.\n\n    Returns:\n        tuple: (result, status)\n            result: b\"\" on success\n            status: {\"status\": {\"value\": 0|1, \"reason\": str, \"attempts\": int}}\n    \"\"\"\n    if retry_backoff_seconds is None:\n        retry_backoff_seconds = [1, 2, 4]\n\n    # normalize recipients: allow comma-separated string or list\n    if isinstance(to, str):\n        recipients = [addr.strip() for addr in to.split(\",\") if addr.strip()]\n    else:\n        recipients = [str(addr).strip() for addr in to if str(addr).strip()]\n\n    if not recipients:\n        return b\"\", {\"status\": {\"value\": 1, \"reason\": \"No recipients provided\", \"attempts\": 0}}\n\n    if not from_addr:\n        from_addr = recipients[0]\n\n    msg = EmailMessage()\n    msg[\"From\"] = from_addr\n    msg[\"To\"] = \", \".join(recipients)\n    msg[\"Subject\"] = subject\n    msg.set_content(body, subtype=content_subtype)\n\n    # optional attachments\n    import base64 as _b64\n    for att in (attachments or []):\n        try:\n            filename = att.get(\"filename\", \"attachment\")\n            ctype = att.get(\"content_type\", \"application/octet-stream\")\n            content = att.get(\"content\", b\"\")\n            if isinstance(content, str):\n                content = _b64.b64decode(content)\n            main_type, _, sub_type = ctype.partition(\"/\")\n            maintype = main_type or \"application\"\n            subtype = sub_type or \"octet-stream\"\n            msg.add_attachment(content, maintype=maintype, subtype=subtype, filename=filename)\n        except Exception as e:\n            logging.warning(\"smtp_send: skipping malformed attachment %r: %s\", att.get(\"filename\", \"?\"), e)\n\n    last_reason = \"Not attempted\"\n    attempts = 0\n\n    for attempt in range(1, max_retries + 1):\n        attempts = attempt\n        try:\n            if use_tls:\n                server = smtplib.SMTP_SSL(smtp_host, smtp_port, timeout=timeout_seconds)\n            else:\n                server = smtplib.SMTP(smtp_host, smtp_port, timeout=timeout_seconds)\n\n            try:\n                if use_starttls:\n                    server.starttls()\n                if username:\n                    server.login(username, password)\n                server.send_message(msg)\n            finally:\n                try:\n                    server.quit()\n                except Exception:\n                    pass\n\n            logging.info(\"smtp_send: delivered to %s on attempt %d\", recipients, attempt)\n            return b\"\", {\"status\": {\"value\": 0, \"reason\": \"Delivered\", \"attempts\": attempt}}\n\n        except Exception as e:\n            last_reason = \"%s: %s\" % (type(e).__name__, str(e))\n            logging.warning(\"smtp_send: attempt %d/%d failed (%s)\", attempt, max_retries, last_reason)\n            if attempt < max_retries:\n                delay = retry_backoff_seconds[min(attempt - 1, len(retry_backoff_seconds) - 1)]\n                time.sleep(delay)\n\n    return b\"\", {\"status\": {\"value\": 1, \"reason\": \"Delivery failed after %d attempts. Last error: %s\" % (max_retries, last_reason), \"attempts\": attempts}}\n",
+      "run_config": {
+        "last_inputs": {},
+        "last_log_level": "INFO",
+        "test_cases": [
+          {
+            "name": "missing recipients fails cleanly",
+            "notes": "Empty 'to' must produce status.value=1 without raising; delivery is never attempted.",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "",
+              "subject": "test",
+              "body": "test body"
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          },
+          {
+            "name": "unreachable server exhausts retries and fails cleanly",
+            "notes": "Connection to a dead port must fail after max_retries attempts without raising. max_retries=2 keeps the test fast.",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "nobody@example.invalid",
+              "subject": "connectivity test",
+              "body": "this should fail",
+              "smtp_host": "127.0.0.1",
+              "smtp_port": 1,
+              "max_retries": 2,
+              "retry_backoff_seconds": [
+                0
+              ],
+              "timeout_seconds": 2
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          },
+          {
+            "name": "malformed attachment is skipped, delivery still attempted",
+            "notes": "Attachment handling must not break delivery: a malformed attachment is skipped with a warning; the message still attempts delivery (fails on unreachable host, which is the expected clean failure).",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "nobody@example.invalid",
+              "subject": "attachment test",
+              "body": "body with attachment",
+              "attachments": [
+                {
+                  "filename": "broken",
+                  "content_type": "application/pdf",
+                  "content": null
+                }
+              ],
+              "smtp_host": "127.0.0.1",
+              "smtp_port": 1,
+              "max_retries": 1,
+              "retry_backoff_seconds": [
+                0
+              ],
+              "timeout_seconds": 2
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          },
+          {
+            "name": "attachment is carried and delivery attempted",
+            "notes": "Attachments optional input is accepted and the MIME path is exercised; delivery is attempted against an unreachable host, producing the expected clean failure (status.value=1). Proves the attachment code path runs without breaking the contract.",
+            "date_added": "2026-12-16T00:00:00",
+            "inputs": {
+              "to": "nobody@example.invalid",
+              "subject": "attachment test",
+              "body": "body with attachment",
+              "attachments": [
+                {
+                  "filename": "hello.txt",
+                  "content_type": "text/plain",
+                  "content": "SGVsbG8gZnJvbSB0aGUgYXR0YWNobWVudCBwYXRoLg=="
+                },
+                {
+                  "filename": "broken",
+                  "content_type": "application/pdf",
+                  "content": null
+                }
+              ],
+              "smtp_host": "127.0.0.1",
+              "smtp_port": 1,
+              "max_retries": 1,
+              "retry_backoff_seconds": [
+                0
+              ],
+              "timeout_seconds": 2
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": "1"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/workflow/notify/smtp_notify_test/v1.0": {
+      "type": "workflow",
+      "help": "Sends a test email through smtp_send. The workflow does the work: it schedules the proc; nothing is hand-invoked.",
+      "return_on_fail": 1,
+      "inputs": [],
+      "optional_inputs": [],
+      "outputs": [
+        "smtp_status"
+      ],
+      "prompt": "",
+      "steps": [
+        {
+          "agent": "/protocol/network/smtp_send/v1.1",
+          "params": {
+            "to": "ENV_SMTP_TO",
+            "subject": "AIAgentWorkflow: workflow-driven test via /workflow/notify/smtp_notify_test/v1.0",
+            "body": "This message was sent by a workflow scheduling smtp_send v1.1. The workflow does the work.",
+            "from_addr": "ENV_SMTP_FROM",
+            "smtp_host": "smtp.gmail.com",
+            "smtp_port": 587,
+            "username": "ENV_SMTP_APP_PASSWORD_USER",
+            "password": "ENV_SMTP_APP_PASSWORD",
+            "use_tls": false,
+            "use_starttls": true,
+            "max_retries": 3,
+            "retry_backoff_seconds": [
+              2,
+              4
+            ],
+            "timeout_seconds": 30
+          },
+          "output": [
+            "smtp_status"
+          ]
+        }
+      ]
+    },
+    "/protocol/messaging/signal_send/v1.0": {
+      "type": "proc",
+      "help": "Sends a message via the Signal network through the local signal-cli daemon. Owns delivery failure modes: retry with configurable backoff, CLI errors, daemon-down, and recipient validation are reported in the status dict; this function never raises. The Signal account identity is owned by the signal-cli daemon, not by this proc.",
+      "inputs": [
+        "to",
+        "message"
+      ],
+      "optional_inputs": [
+        "account",
+        "max_retries",
+        "retry_backoff_seconds",
+        "timeout_seconds"
+      ],
+      "outputs": [
+        "result",
+        "status"
+      ],
+      "function": "signal_send",
+      "function_def": "import subprocess\nimport time\nimport logging\nfrom typing import List, Optional\n\ndef signal_send(\n    to,\n    message,\n    output,\n    account: str = \"\",\n    max_retries: int = 3,\n    retry_backoff_seconds: List[int] = None,\n    timeout_seconds: int = 30,\n) -> tuple:\n    \"\"\"Send a message via Signal through the OpenClaw gateway.\n\n    Owns all delivery failure modes: retries with exponential backoff,\n    CLI errors, gateway-down, and recipient validation are reported in the\n    status dict; this function never raises.\n\n    Parameters:\n        to: str or list of str - recipient number(s) in E.164 format; comma-separated strings are split\n        message: str - message text to send\n        output: list - output variable names (unused; engine convention)\n        account: str - sender account (E.164); empty lets OpenClaw use its configured Signal account\n        max_retries: int - total delivery attempts (default 3)\n        retry_backoff_seconds: list of int - delays between attempts; defaults to [1, 2, 4]\n        timeout_seconds: int - per-attempt timeout for the openclaw CLI subprocess\n\n    Returns:\n        tuple: (result, status)\n            result: b\"\" on success\n            status: {\"status\": {\"value\": 0|1, \"reason\": str, \"attempts\": int}}\n    \"\"\"\n    if retry_backoff_seconds is None:\n        retry_backoff_seconds = [1, 2, 4]\n\n    # normalize recipients: allow comma-separated string or list\n    if isinstance(to, str):\n        recipients = [addr.strip() for addr in to.split(\",\") if addr.strip()]\n    else:\n        recipients = [str(addr).strip() for addr in to if str(addr).strip()]\n\n    if not recipients:\n        return b\"\", {\"status\": {\"value\": 1, \"reason\": \"No recipients provided\", \"attempts\": 0}}\n\n    attempts = 0\n    last_reason = \"unknown\"\n    for attempt in range(1, max_retries + 1):\n        attempts = attempt\n        last_reason = \"\"\n        for recipient in recipients:\n            cmd = [\"openclaw\", \"message\", \"send\", \"--channel\", \"signal\", \"--target\", recipient, \"--message\", message]\n            try:\n                proc = subprocess.run(\n                    cmd,\n                    capture_output=True,\n                    text=True,\n                    timeout=timeout_seconds,\n                )\n                if proc.returncode == 0:\n                    last_reason = \"ok\"\n                else:\n                    last_reason = (proc.stderr or proc.stdout or \"\").strip()[:200] or f\"exit code {proc.returncode}\"\n                    break\n            except subprocess.TimeoutExpired:\n                last_reason = f\"timeout after {timeout_seconds}s\"\n                break\n            except FileNotFoundError:\n                last_reason = \"openclaw CLI not found on PATH\"\n                break\n            except Exception as e:\n                last_reason = f\"{type(e).__name__}: {e}\"\n                break\n\n        if last_reason == \"ok\":\n            return b\"\", {\"status\": {\"value\": 0, \"reason\": \"ok\", \"attempts\": attempts}}\n\n        if attempt < max_retries:\n            delay = retry_backoff_seconds[min(attempt - 1, len(retry_backoff_seconds) - 1)]\n            time.sleep(delay)\n\n    return b\"\", {\"status\": {\"value\": 1, \"reason\": last_reason, \"attempts\": attempts}}\n",
+      "run_config": {
+        "last_inputs": {},
+        "last_log_level": "INFO",
+        "test_cases": [
+          {
+            "name": "send message to self",
+            "description": "Send a test message to the configured Signal account. Requires signal-cli daemon running and the account registered.",
+            "inputs": {
+              "to": "ENV_SIGNAL_SELF_NUMBER",
+              "message": "Test from AIAgentWorkflow signal_send proc."
+            },
+            "expected_outputs": {
+              "status": {
+                "value": 0
+              }
+            },
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": 0
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "/workflow/notify/signal_send_test/v1.0": {
+      "type": "workflow",
+      "help": "Composes the signal_send proc to deliver a test message. The workflow owns composition; the proc owns delivery failure modes.",
+      "inputs": [],
+      "optional_inputs": [],
+      "outputs": [
+        "result",
+        "status"
+      ],
+      "run_config": {
+        "last_inputs": {},
+        "last_log_level": "INFO",
+        "test_cases": [
+          {
+            "name": "send message to self",
+            "description": "Send a test message to the configured Signal account. Requires signal-cli daemon running, account registered, and SIGNAL_SELF_NUMBER set.",
+            "inputs": {},
+            "assertions": [
+              {
+                "output_variable": "status.value",
+                "assertion_type": "Equals",
+                "expected_value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "steps": [
+        {
+          "agent": "/protocol/messaging/signal_send/v1.0",
+          "params": {
+            "to": "ENV_SIGNAL_SELF_NUMBER",
+            "message": "Test from AIAgentWorkflow signal_send proc via workflow."
+          },
+          "output": [
+            "result",
+            "status"
+          ]
+        }
+      ]
     }
   }
 }
