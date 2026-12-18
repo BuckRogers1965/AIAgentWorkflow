@@ -6,9 +6,9 @@ Standard AgentSkills directory tree for authoring, testing, and securing agents 
 
 | Skill | Purpose |
 |-------|---------|
-| [deterministic-workflow-compiler](deterministic-workflow-compiler/SKILL.md) | The authoring discipline: contract-first design, namespace scheme, ownership rules, emergent versioning, and the test gate. |
-| [zero-trust-proc-sandbox](zero-trust-proc-sandbox/SKILL.md) | Secret handling and OS isolation: no secrets in the chart, credentials in adapters, sandboxed execution, native package managers. |
-| [workflow-mcp-http-bridge](workflow-mcp-http-bridge/SKILL.md) | Exposing workflows as MCP/HTTP services and bridging them to external consumers. |
+| [deterministic-workflow-compiler](skills/eterministic-workflow-compiler/SKILL.md) | The authoring discipline: contract-first design, namespace scheme, ownership rules, emergent versioning, and the test gate. |
+| [zero-trust-proc-sandbox](skills/ero-trust-proc-sandbox/SKILL.md) | Secret handling and OS isolation: no secrets in the chart, credentials in adapters, sandboxed execution, native package managers. |
+| [workflow-mcp-http-bridge](skills/orkflow-mcp-http-bridge/SKILL.md) | Exposing workflows as MCP/HTTP services and bridging them to external consumers. |
 
 ## How to use these skills
 

@@ -1,0 +1,1 @@
+> **For AI agents:** before authoring or modifying any agent in this project, read the skills in [`skills/`](AGENTS.md) — they contain the authoring discipline, test-runner schema, secret-handling rules, and completion criteria. Start with `AGENTS.md`.
