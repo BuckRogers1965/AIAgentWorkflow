@@ -1,0 +1,399 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Agents</h2>
+<p class="muted">
+    Loaded from <code>config.json</code>{% if service_tag %} filtered by service tag <code>{{ service_tag }}</code>{% else %} (all agents — start with <code>--service &lt;tag&gt;</code> to filter){% endif %}.
+    {{ agent_groups|length }} agent group(s) ({{ agents|length }} total versions).
+</p>
+
+{% if sched_bad %}
+<div class="msg err" style="display:block;">
+    {{ sched_bad|length }} schedule entr{{ 'y' if sched_bad|length == 1 else 'ies' }} reference workflow(s) not in the loaded agent set:
+    {% for e in sched_bad %}<code>{{ e.workflow }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+</div>
+{% endif %}
+
+<table>
+    <thead><tr><th>Agent</th><th>Version</th><th>Type</th><th>Inputs</th><th>Optional</th><th>Outputs</th><th>Run</th></tr></thead>
+    <tbody>
+    {% for base_name, versions in agent_groups.items() %}
+        {% set latest = versions|first %}
+        <tr data-base="{{ base_name }}">
+            <td><strong>{{ base_name }}</strong></td>
+            <td>
+                {% if versions|length > 1 %}
+                <select class="version-select" data-base="{{ base_name }}" onchange="updateVersion('{{ base_name }}')">
+                    {% for v in versions %}
+                    {% set version_parts = v.name.split('/') %}
+                    {% set version_str = version_parts[-1] %}
+                    <option value="{{ v.name }}" {% if v.name == latest.name %}selected{% endif %}>{{ version_str }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                <span class="muted">{{ latest.name.split('/')[-1] }}</span>
+                {% endif %}
+            </td>
+            <td><span class="badge running">{{ latest.type }}</span></td>
+            <td class="mono inputs-cell" data-base="{{ base_name }}">
+                {% for i in latest.inputs %}<code>{{ i }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% if not latest.inputs %}<span class="muted">none</span>{% endif %}
+            </td>
+            <td class="mono optional-cell" data-base="{{ base_name }}">
+                {% for i in latest.optional_inputs %}<code>{{ i }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% if not latest.optional_inputs %}<span class="muted">none</span>{% endif %}
+            </td>
+            <td class="mono outputs-cell" data-base="{{ base_name }}">
+                {% for o in latest.outputs %}<code>{{ o }}</code>{% if not loop.last %}, {% endif %}{% endfor %}
+                {% if not latest.outputs %}<span class="muted">none</span>{% endif %}
+            </td>
+            <td>
+                <button class="run-btn" data-agent="{{ latest.name }}" data-inputs="{{ latest.inputs | join(',') }}" data-optional="{{ latest.optional_inputs | join(',') }}">Run…</button>
+            </td>
+        </tr>
+    {% endfor %}
+    {% if not agent_groups %}
+        <tr><td colspan="7" class="empty">No agents loaded. Start the server with <code>--config path/to/config.json</code> and optionally <code>--service tag</code>.</td></tr>
+    {% endif %}
+    </tbody>
+</table>
+
+<!-- Modal -->
+<div id="runModal" class="modal">
+    <div class="modal-content">
+        <span class="close">&times;</span>
+        <h3 id="modalTitle">Run Agent</h3>
+        <form id="runForm">
+            <div id="inputFields"></div>
+            
+            <div class="form-section">
+                <label for="runCount">Run count:</label>
+                <input type="number" id="runCount" name="runCount" min="1" value="1" style="width:80px;">
+            </div>
+            
+            <div class="form-section">
+                <label for="verbose">Verbose level:</label>
+                <select id="verbose" name="verbose" style="width:120px;">
+                    <option value="0">Quiet</option>
+                    <option value="1" selected>Normal</option>
+                    <option value="2">Verbose</option>
+                    <option value="3">Debug</option>
+                </select>
+            </div>
+            
+            <div class="form-section">
+                <label>Schedule:</label>
+                <div class="radio-group">
+                    <label><input type="radio" name="schedule" value="immediate" checked> Immediate</label>
+                    <label><input type="radio" name="schedule" value="delay"> Delay (seconds)</label>
+                    <label><input type="radio" name="schedule" value="cron"> Cron</label>
+                </div>
+                <div id="scheduleOptions" style="margin-top:0.5em; display:none;">
+                    <div id="delayOption" style="display:none;">
+                        <input type="number" id="delaySeconds" name="delaySeconds" min="1" value="60" placeholder="seconds" style="width:120px;">
+                    </div>
+                    <div id="cronOption" style="display:none;">
+                        <input type="text" id="cronExpr" name="cronExpr" placeholder="0 * * * *" style="width:200px;">
+                        <span class="muted" style="font-size:0.85em;">(cron expression)</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="modal-actions">
+                <button type="button" class="cancel-btn">Cancel</button>
+                <button type="submit" class="go-btn">Go</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<style>
+.modal {
+    display: none;
+    position: fixed;
+    z-index: 1000;
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0,0,0,0.5);
+}
+.modal-content {
+    background-color: var(--card);
+    margin: 5% auto;
+    padding: 2em;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    width: 90%;
+    max-width: 600px;
+    max-height: 80vh;
+    overflow-y: auto;
+    position: relative;
+}
+.close {
+    position: absolute;
+    right: 1em;
+    top: 0.5em;
+    font-size: 2em;
+    font-weight: bold;
+    color: var(--muted);
+    cursor: pointer;
+}
+.close:hover { color: var(--text); }
+.form-section {
+    margin: 1.5em 0;
+}
+.form-section label {
+    display: block;
+    margin-bottom: 0.5em;
+    font-weight: 600;
+}
+.form-section input[type="text"],
+.form-section input[type="number"],
+.form-section select {
+    width: 100%;
+    padding: 0.5em;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+.radio-group {
+    display: flex;
+    gap: 1.5em;
+    margin-top: 0.5em;
+}
+.radio-group label {
+    display: flex;
+    align-items: center;
+    gap: 0.5em;
+    font-weight: normal;
+    cursor: pointer;
+}
+.modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 1em;
+    margin-top: 2em;
+}
+.cancel-btn, .go-btn {
+    padding: 0.6em 1.5em;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+}
+.cancel-btn {
+    background: #e0e0e0;
+    color: var(--text);
+}
+.cancel-btn:hover { background: #d0d0d0; }
+.go-btn {
+    background: var(--accent);
+    color: white;
+}
+.go-btn:hover { background: #283593; }
+.run-btn {
+    padding: 0.4em 1em;
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 4px;
+    cursor: pointer;
+    font-weight: 600;
+}
+.run-btn:hover { background: #283593; }
+.version-select {
+    padding: 0.3em 0.5em;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.9em;
+}
+</style>
+
+<script>
+const modal = document.getElementById('runModal');
+const modalTitle = document.getElementById('modalTitle');
+const inputFields = document.getElementById('inputFields');
+const runForm = document.getElementById('runForm');
+const closeBtn = document.querySelector('.close');
+const cancelBtn = document.querySelector('.cancel-btn');
+const scheduleRadios = document.querySelectorAll('input[name="schedule"]');
+const scheduleOptions = document.getElementById('scheduleOptions');
+const delayOption = document.getElementById('delayOption');
+const cronOption = document.getElementById('cronOption');
+
+let currentAgent = null;
+let agentVersions = {};  // base_name -> [version_obj, ...]
+
+// Build version map from the table
+document.querySelectorAll('.version-select').forEach(sel => {
+    const base = sel.dataset.base;
+    agentVersions[base] = [];
+    sel.querySelectorAll('option').forEach(opt => {
+        const versionName = opt.value;
+        // Find the row data for this version
+        const row = sel.closest('tr');
+        const inputsCell = row.querySelector('.inputs-cell');
+        const optionalCell = row.querySelector('.optional-cell');
+        const outputsCell = row.querySelector('.outputs-cell');
+        const typeCell = row.querySelector('.badge');
+        
+        agentVersions[base].push({
+            name: versionName,
+            inputs: inputsCell ? Array.from(inputsCell.querySelectorAll('code')).map(c => c.textContent) : [],
+            optional_inputs: optionalCell ? Array.from(optionalCell.querySelectorAll('code')).map(c => c.textContent) : [],
+            outputs: outputsCell ? Array.from(outputsCell.querySelectorAll('code')).map(c => c.textContent) : [],
+            type: typeCell ? typeCell.textContent : 'unknown'
+        });
+    });
+});
+
+// Update version when dropdown changes
+window.updateVersion = function(baseName) {
+    const sel = document.querySelector(`.version-select[data-base="${baseName}"]`);
+    const selectedVersion = sel.value;
+    const row = sel.closest('tr');
+    
+    // Find the version object
+    const versions = agentVersions[baseName];
+    const version = versions.find(v => v.name === selectedVersion);
+    
+    if (version) {
+        // Update the Run button data
+        const runBtn = row.querySelector('.run-btn');
+        runBtn.dataset.agent = version.name;
+        runBtn.dataset.inputs = version.inputs.join(',');
+        runBtn.dataset.optional = version.optional_inputs.join(',');
+        
+        // Update the displayed inputs/optional/outputs in the row
+        const inputsCell = row.querySelector('.inputs-cell');
+        const optionalCell = row.querySelector('.optional-cell');
+        const outputsCell = row.querySelector('.outputs-cell');
+        const typeCell = row.querySelector('.badge');
+        
+        inputsCell.innerHTML = version.inputs.length > 0 
+            ? version.inputs.map(i => `<code>${i}</code>`).join(', ')
+            : '<span class="muted">none</span>';
+        optionalCell.innerHTML = version.optional_inputs.length > 0
+            ? version.optional_inputs.map(i => `<code>${i}</code>`).join(', ')
+            : '<span class="muted">none</span>';
+        outputsCell.innerHTML = version.outputs.length > 0
+            ? version.outputs.map(o => `<code>${o}</code>`).join(', ')
+            : '<span class="muted">none</span>';
+        typeCell.textContent = version.type;
+    }
+};
+
+// Open modal
+document.querySelectorAll('.run-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+        currentAgent = btn.dataset.agent;
+        const inputs = btn.dataset.inputs ? btn.dataset.inputs.split(',') : [];
+        const optional = btn.dataset.optional ? btn.dataset.optional.split(',') : [];
+        
+        modalTitle.textContent = `Run: ${currentAgent}`;
+        
+        // Build input fields
+        inputFields.innerHTML = '';
+        inputs.forEach(name => {
+            if (name) {
+                const div = document.createElement('div');
+                div.className = 'form-section';
+                div.innerHTML = `
+                    <label for="input_${name}">${name} <span class="muted">(required)</span></label>
+                    <input type="text" id="input_${name}" name="${name}" required>
+                `;
+                inputFields.appendChild(div);
+            }
+        });
+        optional.forEach(name => {
+            if (name) {
+                const div = document.createElement('div');
+                div.className = 'form-section';
+                div.innerHTML = `
+                    <label for="input_${name}">${name} <span class="muted">(optional)</span></label>
+                    <input type="text" id="input_${name}" name="${name}">
+                `;
+                inputFields.appendChild(div);
+            }
+        });
+        
+        // Reset form
+        runForm.reset();
+        scheduleOptions.style.display = 'none';
+        delayOption.style.display = 'none';
+        cronOption.style.display = 'none';
+        
+        modal.style.display = 'block';
+    });
+});
+
+// Close modal
+closeBtn.addEventListener('click', () => modal.style.display = 'none');
+cancelBtn.addEventListener('click', () => modal.style.display = 'none');
+window.addEventListener('click', (e) => {
+    if (e.target === modal) modal.style.display = 'none';
+});
+
+// Schedule radio changes
+scheduleRadios.forEach(radio => {
+    radio.addEventListener('change', () => {
+        scheduleOptions.style.display = 'block';
+        delayOption.style.display = 'none';
+        cronOption.style.display = 'none';
+        
+        if (radio.value === 'delay') {
+            delayOption.style.display = 'block';
+        } else if (radio.value === 'cron') {
+            cronOption.style.display = 'block';
+        }
+    });
+});
+
+// Submit form
+runForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const tape = {};
+    const formData = new FormData(runForm);
+    
+    // Collect inputs
+    document.querySelectorAll('#inputFields input').forEach(inp => {
+        if (inp.value.trim() !== '') {
+            tape[inp.name] = inp.value;
+        }
+    });
+    
+    const scheduleType = formData.get('schedule');
+    const runCount = parseInt(formData.get('runCount')) || 1;
+    const verboseLevel = parseInt(formData.get('verbose')) || 1;
+    
+    // For now, just enqueue one job (count/schedule can be added later)
+    const res = await fetch('/schedule', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            workflow: currentAgent,
+            initial_tape: tape,
+            retry_count: 0,
+            verbose: verboseLevel
+        })
+    });
+    
+    if (res.ok) {
+        modal.style.display = 'none';
+        // Show success message briefly
+        const btn = document.querySelector(`.run-btn[data-agent="${currentAgent}"]`);
+        const original = btn.textContent;
+        btn.textContent = 'Queued ✓';
+        btn.disabled = true;
+        setTimeout(() => {
+            btn.textContent = original;
+            btn.disabled = false;
+        }, 2000);
+    } else {
+        alert('Error enqueueing job');
+    }
+});
+</script>
+{% endblock %}

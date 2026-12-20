@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>File Watchers</h2>
+<p class="muted">Edits <code>watch_config.json</code>. The file watcher reads this at startup — restart it to apply changes. Each entry: <code>id</code>, <code>enabled</code>, <code>path</code>, <code>pattern</code>, <code>check_interval_seconds</code>, <code>workflow</code>, <code>retry_count</code>.</p>
+
+<div id="msg" class="msg"></div>
+
+<form id="watch-form">
+    <textarea id="watch-json" spellcheck="false">{{ watch | tojson(indent=2) }}</textarea>
+    <div class="row" style="margin-top:0.75em;">
+        <button type="submit">Save watchers</button>
+        <button type="button" class="danger" id="reload-btn">Reload from disk</button>
+        <span class="muted" id="status-text"></span>
+    </div>
+</form>
+
+<script>
+const msg = document.getElementById('msg');
+
+function showMsg(text, ok) {
+    msg.textContent = text;
+    msg.className = 'msg ' + (ok ? 'ok' : 'err');
+    setTimeout(() => { msg.className = 'msg'; }, 4000);
+}
+
+document.getElementById('watch-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    let data;
+    try {
+        data = JSON.parse(document.getElementById('watch-json').value);
+    } catch (err) {
+        showMsg('Invalid JSON: ' + err.message, false);
+        return;
+    }
+    const res = await fetch('/api/watch', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(data)
+    });
+    const body = await res.json();
+    if (res.ok) {
+        showMsg('Watch config saved (' + body.watchers + ' watchers). Restart file_watcher.py to apply.', true);
+    } else {
+        showMsg('Error: ' + (body.error || res.status), false);
+    }
+});
+
+document.getElementById('reload-btn').addEventListener('click', async () => {
+    const res = await fetch('/api/watch');
+    const body = await res.json();
+    if (res.ok) {
+        document.getElementById('watch-json').value = JSON.stringify(body.watch, null, 2);
+        showMsg('Reloaded from disk.', true);
+    } else {
+        showMsg('Error: ' + (body.error || res.status), false);
+    }
+});
+</script>
+{% endblock %}

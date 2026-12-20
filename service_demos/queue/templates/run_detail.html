@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Run Detail</h2>
+<p><a href="/runs">&larr; back to run history</a></p>
+
+{% if run %}
+<div class="cards">
+    <div class="card {{ 'ok' if run.status == 'success' else 'bad' }}"><div class="num">{{ run.status }}</div><div class="label">Status</div></div>
+    <div class="card"><div class="num" style="font-size:1em;">{{ run.workflow }}</div><div class="label">Workflow</div></div>
+    <div class="card"><div class="num mono" style="font-size:1em;">{{ run.id[:8] }}</div><div class="label">Job ID</div></div>
+    <div class="card"><div class="num">{{ run.retry_count }}</div><div class="label">Retries left</div></div>
+</div>
+
+<h3>Timeline</h3>
+<table>
+    <tbody>
+        <tr><th>Submitted</th><td class="mono">{{ format_utc(run.submitted_at) if run.submitted_at else '-' }}</td></tr>
+        <tr><th>Started</th><td class="mono">{{ format_utc(run.started_at) if run.started_at else '-' }}</td></tr>
+        <tr><th>Completed</th><td class="mono">{{ format_utc(run.completed_at) if run.completed_at else '-' }}</td></tr>
+        <tr><th>Duration</th><td>{{ run.duration or '-' }}</td></tr>
+    </tbody>
+</table>
+
+<h3>Initial Tape</h3>
+<pre class="mono" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:1em;overflow-x:auto;">{{ run.initial_tape | tojson(indent=2) }}</pre>
+
+{% if run.final_tape %}
+<h3>Final Tape (outputs)</h3>
+<pre class="mono" style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:1em;overflow-x:auto;">{{ run.final_tape | tojson(indent=2) }}</pre>
+{% endif %}
+
+{% if run.status_dict %}
+<h3>Status Detail</h3>
+<table>
+    <tbody>
+        {% if run.status_dict.value is defined %}<tr><th>Value</th><td class="mono">{{ run.status_dict.value }}</td></tr>{% endif %}
+        {% if run.status_dict.reason %}<tr><th>Reason</th><td>{{ run.status_dict.reason }}</td></tr>{% endif %}
+        {% if run.status_dict.context %}<tr><th>Context</th><td class="mono">{{ run.status_dict.context }}</td></tr>{% endif %}
+    </tbody>
+</table>
+{% endif %}
+
+<h3>Execution Log</h3>
+<pre class="mono" style="background:#1e1e1e;color:#d4d4d4;border-radius:8px;padding:1em;overflow-x:auto;white-space:pre-wrap;max-height:600px;">{{ run.log or '(no log captured)' }}</pre>
+{% else %}
+<div class="empty">Run not found.</div>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,39 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Run History</h2>
+<p class="muted">Durable log of terminal runs (success and permanent failure), newest first. Source: <code>logs/runs.jsonl</code>.</p>
+
+<form method="get" action="/runs" style="margin-bottom:1em;">
+    <div class="row">
+        <input type="text" name="workflow" placeholder="filter by workflow" value="{{ filters.workflow or '' }}">
+        <select name="status">
+            <option value="">all statuses</option>
+            <option value="success" {% if filters.status == 'success' %}selected{% endif %}>success</option>
+            <option value="failed" {% if filters.status == 'failed' %}selected{% endif %}>failed</option>
+        </select>
+        <button type="submit">Filter</button>
+        <a href="/runs" style="align-self:center;">clear</a>
+    </div>
+</form>
+
+{% if runs %}
+<table>
+    <thead><tr><th>Status</th><th>Workflow</th><th>Completed</th><th>Duration</th><th>Retries</th><th></th></tr></thead>
+    <tbody>
+    {% for run in runs %}
+        <tr>
+            <td><span class="badge {{ run.status }}">{{ run.status }}</span></td>
+            <td>{{ run.workflow }}</td>
+            <td class="muted">{{ format_utc(run.completed_at) if run.completed_at else '-' }}</td>
+            <td class="muted">{{ run.duration or '-' }}</td>
+            <td>{{ run.retry_count }}</td>
+            <td><a href="/runs/{{ run.id }}">view log &rarr;</a></td>
+        </tr>
+    {% endfor %}
+    </tbody>
+</table>
+<p class="muted">Showing {{ runs|length }} of {{ total }} recorded runs.</p>
+{% else %}
+<div class="empty">No runs recorded yet. Execute a job and it will appear here.</div>
+{% endif %}
+{% endblock %}

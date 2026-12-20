@@ -84,9 +84,16 @@ def list_available_agents():
 
 
 # --- Core Execution Endpoint (MODIFIED) ---
-@app.route('/execute/<string:agent_name>', methods=['GET'])
+@app.route('/execute/<path:agent_name>', methods=['GET'])
 def execute_agent_endpoint(agent_name):
+    # Agent names in config may have leading slashes (e.g. /api/ai/get_ollama_response/v1.0).
+    # The path converter strips the leading slash, so we need to check both forms.
     agent_config = config.get('agents', {}).get(agent_name)
+    if not agent_config and agent_name:
+        # Try with leading slash prepended
+        agent_config = config.get('agents', {}).get('/' + agent_name)
+        if agent_config:
+            agent_name = '/' + agent_name  # Use the canonical name for error messages
     if not agent_config:
         return build_error_xml(f"Agent '{agent_name}' not found.", 404)
 
