@@ -190,14 +190,16 @@ def schedule_job():
     if not job_data or 'workflow' not in job_data:
         return jsonify({"error": "Invalid job data"}), 400
     job_id = str(uuid.uuid4())
+    verbose = job_data.get('verbose', 1)
     job = {
         "id": job_id, "workflow": job_data['workflow'],
         "initial_tape": job_data.get('initial_tape', {}), "status": "pending",
-        "retry_count": job_data.get('retry_count', 3), "submitted_at": _utcnow_iso()
+        "retry_count": job_data.get('retry_count', 3), "submitted_at": _utcnow_iso(),
+        "verbose": verbose
     }
     with data_lock:
         PENDING_JOBS.append(job)
-    print(f"[*] Job {job_id} scheduled for workflow '{job['workflow']}'.")
+    print(f"[*] Job {job_id} scheduled for workflow '{job['workflow']}' (verbose={verbose}).")
     return jsonify({"message": "Job scheduled successfully", "job_id": job_id}), 201
 
 @app.route('/get_job', methods=['GET'])
@@ -238,7 +240,7 @@ def update_status(job_id):
                 'status_dict': status_dict,
                 'submitted_at': job['submitted_at'],
                 'started_at': job.get('started_at'), 'completed_at': job['completed_at'],
-                'retry_count': job['retry_count'], 'log': run_log,
+                'retry_count': job['retry_count'], 'verbose': job.get('verbose', 1), 'log': run_log,
             }
             # Write output files if mappings exist
             for out_name, out_content in final_tape.items():

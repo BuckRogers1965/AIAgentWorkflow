@@ -54,20 +54,22 @@ def _parse_agent_response(xml_text):
     return status_value, results, log_text, status_dict
 
 
-def execute_workflow(workflow_name, initial_tape):
+def execute_workflow(workflow_name, initial_tape, verbose_level=1):
     """Execute a workflow and return (status, log_text, results, status_dict).
 
     status is 'success' or 'failed' — the same contract the queue server
     expects on /update_status. log_text carries the full execution log
     (the CDATA <log> block from the REST reply, or the simulated trace).
     results is a dict of output_name -> value. status_dict has value/reason/context.
+    verbose_level: 0=quiet, 1=normal, 2=verbose, 3=debug
     """
     worker_id = os.getpid()
 
     if not AGENT_SERVICE_URL:
         # --- Simulated execution (demo mode) ---
-        print(f"  [Worker {worker_id}] Executing workflow '{workflow_name}' (simulated)...")
-        print(f"  [Worker {worker_id}] Initial Tape: {initial_tape}")
+        if verbose_level >= 1:
+            print(f"  [Worker {worker_id}] Executing workflow '{workflow_name}' (simulated)...")
+            print(f"  [Worker {worker_id}] Initial Tape: {initial_tape}")
         time.sleep(random.randint(2, 6))
         if random.random() < 0.3:  # 30% chance of failure to exercise retries
             return "failed", "Simulated failure (random)", {}, {'value': 1, 'reason': 'simulated'}
@@ -78,8 +80,12 @@ def execute_workflow(workflow_name, initial_tape):
     # The web service treats the path after /execute/ as the agent name.
     # We just pass it through directly; Flask/Werkzeug will handle the routing.
     url = f"{AGENT_SERVICE_URL.rstrip('/')}/execute/{workflow_name}"
+    
+    # Add verbose level as a query parameter
+    params = dict(initial_tape)
+    params['_verbose'] = str(verbose_level)
     try:
-        response = requests.get(url, params=initial_tape, timeout=300)
+        response = requests.get(url, params=params, timeout=300)
     except requests.exceptions.RequestException as e:
         return "failed", f"Agent service request failed: {e}", {}, {'value': -1, 'reason': str(e)}
 
@@ -102,10 +108,11 @@ def main():
 
             if response.status_code == 200:  # We got a job
                 job = response.json()
-                print(f"[>] Worker {worker_id} picked up job {job['id']}.")
+                verbose_level = job.get('verbose', 1)
+                print(f"[>] Worker {worker_id} picked up job {job['id']} (verbose={verbose_level}).")
 
                 # 2. Execute the workflow
-                status, log_text, results, status_dict = execute_workflow(job['workflow'], job['initial_tape'])
+                status, log_text, results, status_dict = execute_workflow(job['workflow'], job['initial_tape'], verbose_level)
 
                 # 3. Report back the status, log, final tape, and status dict
                 requests.post(

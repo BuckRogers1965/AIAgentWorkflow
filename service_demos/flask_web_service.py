@@ -106,13 +106,20 @@ def execute_agent_endpoint(agent_name):
         return build_error_xml("Core engine not loaded. Check server logs.", 503)
 
     cli_args = request.args.to_dict()
+    
+    # Extract verbose level from query params and remove it from cli_args
+    verbose_level = int(cli_args.pop('_verbose', '1'))
+    
     log_stream = io.StringIO()
     request_log_handler = logging.StreamHandler(log_stream)
     request_log_handler.setFormatter(logging.Formatter('%(asctime)s [%(levelname)s] %(message)s'))
     root_logger = logging.getLogger()
     original_handlers = root_logger.handlers[:]
     root_logger.handlers = [request_log_handler]
-    root_logger.setLevel(getattr(logging, LOG_LEVEL, logging.INFO))
+    
+    # Set log level based on verbose parameter: 0=WARNING, 1=INFO, 2=DEBUG, 3=DEBUG+extra
+    log_levels = {0: logging.WARNING, 1: logging.INFO, 2: logging.DEBUG, 3: logging.DEBUG}
+    root_logger.setLevel(log_levels.get(verbose_level, logging.INFO))
     
     result, status = {}, {"status": {"value": -1, "reason": "Execution failed before start"}}
     try:

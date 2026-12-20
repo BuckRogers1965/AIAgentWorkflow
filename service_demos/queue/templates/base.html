@@ -39,6 +39,21 @@
         .msg { padding:0.6em 1em; border-radius:6px; margin-bottom:1em; display:none; }
         .msg.ok { display:block; background:#e8f5e9; color:var(--ok); }
         .msg.err { display:block; background:#ffebee; color:var(--bad); }
+        .modal-overlay { display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:1000; }
+        .modal-content { background:var(--card); border-radius:8px; max-width:500px; margin:10% auto; box-shadow:0 4px 20px rgba(0,0,0,0.3); }
+        .modal-header { display:flex; justify-content:space-between; align-items:center; padding:1em; border-bottom:1px solid var(--border); }
+        .modal-header h3 { margin:0; }
+        .modal-close { background:none; border:none; font-size:1.5em; cursor:pointer; color:var(--muted); }
+        .modal-close:hover { color:var(--text); }
+        .modal-body { padding:1em; }
+        .form-section { margin-bottom:1em; }
+        .form-section label { display:block; margin-bottom:0.3em; font-weight:600; font-size:0.9em; }
+        .form-section input, .form-section select { width:100%; }
+        .modal-buttons { display:flex; justify-content:space-between; margin-top:1.5em; }
+        .btn-secondary { background:#757575; }
+        .btn-primary { background:var(--accent); }
+        .run-btn { background:var(--ok); color:#fff; border:none; padding:0.5em 1em; border-radius:6px; cursor:pointer; font-weight:600; }
+        .run-btn:hover { filter:brightness(1.1); }
         footer { text-align:center; color:var(--muted); font-size:0.8em; padding:1em; }
         a { color:var(--accent); }
     </style>

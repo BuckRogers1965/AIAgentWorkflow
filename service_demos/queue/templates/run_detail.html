@@ -9,7 +9,10 @@
     <div class="card"><div class="num" style="font-size:1em;">{{ run.workflow }}</div><div class="label">Workflow</div></div>
     <div class="card"><div class="num mono" style="font-size:1em;">{{ run.id[:8] }}</div><div class="label">Job ID</div></div>
     <div class="card"><div class="num">{{ run.retry_count }}</div><div class="label">Retries left</div></div>
+    <div class="card"><div class="num">{{ run.verbose }}</div><div class="label">Verbose level</div></div>
 </div>
+
+<button class="run-btn" id="rerun-btn" style="margin-top:1em;">Rerun Workflow</button>
 
 <h3>Timeline</h3>
 <table>
@@ -45,4 +48,157 @@
 {% else %}
 <div class="empty">Run not found.</div>
 {% endif %}
+
+<!-- Modal for rerun -->
+<div id="rerunModal" class="modal-overlay">
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3>Rerun Workflow: <span id="modalAgentName"></span></h3>
+            <button class="modal-close" id="modalCloseBtn">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="rerunForm">
+                <div id="rerunInputFields"></div>
+                <div class="form-section">
+                    <label for="rerunVerbose">Verbose Level</label>
+                    <select id="rerunVerbose" name="verbose">
+                        <option value="0">Quiet (0)</option>
+                        <option value="1" selected>Normal (1)</option>
+                        <option value="2">Verbose (2)</option>
+                        <option value="3">Debug (3)</option>
+                    </select>
+                </div>
+                <div class="form-section">
+                    <label for="rerunCount">Run Count</label>
+                    <input type="number" id="rerunCount" name="runCount" value="1" min="1">
+                </div>
+                <div class="modal-buttons">
+                    <button type="button" class="btn-secondary" id="rerunCancelBtn">Cancel</button>
+                    <button type="submit" class="btn-primary">Go</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+const rerunModal = document.getElementById('rerunModal');
+const rerunForm = document.getElementById('rerunForm');
+const rerunInputFields = document.getElementById('rerunInputFields');
+const rerunVerbose = document.getElementById('rerunVerbose');
+const rerunCount = document.getElementById('rerunCount');
+const modalAgentName = document.getElementById('modalAgentName');
+const modalCloseBtn = document.getElementById('modalCloseBtn');
+const rerunCancelBtn = document.getElementById('rerunCancelBtn');
+const rerunBtn = document.getElementById('rerun-btn');
+
+// Agent info from the run
+const currentAgent = '{{ run.workflow }}';
+const initialTape = {{ run.initial_tape | tojson }};
+const originalVerbose = {{ run.verbose or 1 }};
+
+// Get agent inputs from the agents page
+async function loadAgentInputs() {
+    try {
+        const res = await fetch('/agents');
+        const html = await res.text();
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const runBtn = doc.querySelector(`.run-btn[data-agent="${currentAgent}"]`);
+        if (runBtn) {
+            const inputsStr = runBtn.getAttribute('data-inputs') || '';
+            const optionalStr = runBtn.getAttribute('data-optional') || '';
+            return {
+                inputs: inputsStr ? inputsStr.split(',') : [],
+                optional: optionalStr ? optionalStr.split(',') : []
+            };
+        }
+    } catch (e) {
+        console.error('Failed to load agent inputs:', e);
+    }
+    return { inputs: [], optional: [] };
+}
+
+rerunBtn.addEventListener('click', async () => {
+    modalAgentName.textContent = currentAgent;
+    
+    // Load agent input fields
+    const { inputs, optional } = await loadAgentInputs();
+    
+    rerunInputFields.innerHTML = '';
+    inputs.forEach(name => {
+        if (name) {
+            const div = document.createElement('div');
+            div.className = 'form-section';
+            div.innerHTML = `
+                <label for="rerun_input_${name}">${name} <span class="muted">(required)</span></label>
+                <input type="text" id="rerun_input_${name}" name="${name}" value="${initialTape[name] || ''}" required>
+            `;
+            rerunInputFields.appendChild(div);
+        }
+    });
+    optional.forEach(name => {
+        if (name) {
+            const div = document.createElement('div');
+            div.className = 'form-section';
+            div.innerHTML = `
+                <label for="rerun_input_${name}">${name} <span class="muted">(optional)</span></label>
+                <input type="text" id="rerun_input_${name}" name="${name}" value="${initialTape[name] || ''}">
+            `;
+            rerunInputFields.appendChild(div);
+        }
+    });
+    
+    // Set verbose level
+    rerunVerbose.value = originalVerbose;
+    rerunCount.value = 1;
+    
+    rerunModal.style.display = 'block';
+});
+
+modalCloseBtn.addEventListener('click', () => rerunModal.style.display = 'none');
+rerunCancelBtn.addEventListener('click', () => rerunModal.style.display = 'none');
+window.addEventListener('click', (e) => {
+    if (e.target === rerunModal) rerunModal.style.display = 'none';
+});
+
+rerunForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    
+    const tape = {};
+    document.querySelectorAll('#rerunInputFields input').forEach(inp => {
+        if (inp.value.trim() !== '') {
+            tape[inp.name] = inp.value;
+        }
+    });
+    
+    const verboseLevel = parseInt(rerunVerbose.value) || 1;
+    
+    const res = await fetch('/schedule', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({
+            workflow: currentAgent,
+            initial_tape: tape,
+            retry_count: 0,
+            verbose: verboseLevel
+        })
+    });
+    
+    if (res.ok) {
+        rerunModal.style.display = 'none';
+        // Show success briefly
+        const btn = document.getElementById('rerun-btn');
+        const original = btn.textContent;
+        btn.textContent = 'Queued ✓';
+        btn.disabled = true;
+        setTimeout(() => {
+            btn.textContent = original;
+            btn.disabled = false;
+        }, 2000);
+    } else {
+        alert('Error enqueueing job');
+    }
+});
+</script>
 {% endblock %}
